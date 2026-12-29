@@ -1,8 +1,12 @@
 # Kabo score tracker
 
-A one-page score tracker for the card game Kabo (also called Cabo). After each round, tap who called Kabo and who was lowest. It adds the points and keeps a leaderboard.
+A one-page score tracker for the card game Kabo. After each round, tap who called Kabo and who was lowest. It adds the points and keeps a leaderboard.
 
 <img src="screenshot.png" alt="The score tracker on a phone: a leaderboard on top, then a card for each player with two buttons, Called Kabo and Lowest" width="300">
+
+## Other names for the game
+
+Kabo is also spelled Cabo, and the same family of games goes by Cambio, Pablo, Cactus and Dacz ([Pagat](https://www.pagat.com/draw/golf.html) covers them as Golf with power cards). Rules differ from table to table, so check the card below against yours.
 
 ## How to use it
 
