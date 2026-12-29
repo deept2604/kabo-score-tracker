@@ -7,6 +7,7 @@
 <style>
 :root{color-scheme:light;--felt:#12372a;--felt2:#1f4a3a;--card:#fcf7ec;--ink:#1b2622;--soft:#56645e;--gold:#f4c95d;--red:#bd261e;--win:#1c754a;--line:#ddd6c6}
 *{box-sizing:border-box;min-width:0}
+html{scroll-padding-bottom:180px}
 [hidden]{display:none!important}
 body{margin:0;background:var(--felt);color:#fff;font:16px/1.45 Inter,system-ui,sans-serif;overflow-x:clip}
 main{max-width:720px;margin:auto;padding:20px 16px 40px}
@@ -32,10 +33,13 @@ small.up{background:var(--win)!important}small.dn{background:var(--red)!importan
 .t button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}
 .t button.low[aria-pressed=true]{background:var(--win);border-color:var(--win)}
 #bar{position:sticky;bottom:0;background:var(--felt);padding:12px 0 calc(12px + env(safe-area-inset-bottom,0px))}
-#hint,#note{min-height:24px;margin:0 0 8px;text-align:center}
+#hint,#note{min-height:24px;margin:0 0 8px;text-align:center;overflow-wrap:anywhere}
+#hint{max-height:73px;overflow-y:auto}
+#note{position:sticky;top:8px;z-index:1}
 #note:empty{display:none}#note{background:var(--gold);color:var(--ink);border-radius:12px;padding:10px;margin-bottom:12px}
 .r{display:flex;align-items:center;gap:10px}.r span{flex:1;overflow-wrap:anywhere}
-.r button{background:#ece4d2;color:var(--ink)}
+.r button{background:#ece4d2;color:var(--ink);flex:none}
+li button:focus-visible,li input:focus-visible{outline-color:var(--ink)}
 .row{display:flex;gap:8px;margin-top:10px}.row input{flex:1}
 input{width:100%;border:2px solid var(--line);background:#fff;color:var(--ink);padding:8px 12px}
 .row button{flex:none}
@@ -45,6 +49,7 @@ input{width:100%;border:2px solid var(--line);background:#fff;color:var(--ink);p
 .rk .s{font-weight:800;font-size:20px;font-variant-numeric:tabular-nums}
 .rk li.top{background:var(--gold)}.rk li.top .n{color:var(--ink)}
 #lb[hidden]+#rh{margin-top:0}
+@media(max-width:359px){h1{font-size:24px}header button{padding:8px 10px}}
 </style></head><body><main>
 <header><h1>Kabo scores</h1><button id="edit" hidden>Players</button><button id="new" hidden>New game</button></header>
 <p id="note" role="status"></p>
@@ -69,10 +74,12 @@ input{width:100%;border:2px solid var(--line);background:#fff;color:var(--ink);p
 {
 const $=i=>document.getElementById(i),uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const KEY="kabo-v1";
-let data={games:{},rounds:{}},cur=null,call=null,low=[],editing=null,setup=null,busy=false;
+let data={games:{},rounds:{}},cur=null,call=null,low=[],editing=null,setup=null,busy=false,draft=null,tapped=0;
 const el=(t,txt,c)=>{const e=document.createElement(t);if(txt!=null)e.textContent=txt;if(c)e.className=c;return e};
 const btn=(txt,f,id)=>{const b=el("button",txt);b.type="button";b.onclick=f;if(id)b.id=id;return b};
 const sign=n=>(n>0?"+":n<0?"−":"")+Math.abs(n);
+// Undo and Remove put a new button where the old one was, so a quick second tap is ignored.
+const once=f=>()=>{const now=Date.now();if(now-tapped<700)return;tapped=now;f()};
 const say=t=>{$("note").textContent=t||""};
 // THE SCORING RULE. This is the only place to change it: p is a player, r.c is who called, r.low is everyone tapped as lowest.
 function pts(p,r){
@@ -97,35 +104,47 @@ async function put(col,id,v){
   data=next;say("");return true;
 }
 const clear=()=>{call=null;low=[];editing=null};
-const nameOf=(g,id)=>g.players.find(p=>p.id===id)?.name||"?";
+// draft holds the taps for the next round while a fix, the player list or a new game is open.
+const stash=()=>{if(!editing)draft={call,low};clear()};
+const unstash=()=>{clear();const g=data.games[cur],on=id=>g?.players.some(p=>p.id===id&&!p.out);
+  if(draft){call=on(draft.call)?draft.call:null;low=draft.low.filter(on)}draft=null};
+const scored=(r,id)=>r.c===id||r.low.includes(id);
+// Everyone still playing, plus removed players who have points.
+const shown=g=>g.players.filter(p=>!p.out||roundsOf(g.id).some(r=>scored(r,p.id)));
+// Players who share a name get a number: Sam (1), Sam (2).
+const label=(g,p)=>{const same=g.players.filter(x=>x.name.toLowerCase()===p.name.toLowerCase());return same.length>1?p.name+" ("+(same.indexOf(p)+1)+")":p.name};
 function draw(){
   const g=data.games[cur]||games()[0];cur=g?.id||null;
+  try{if(cur)localStorage.setItem(KEY+"-open",cur)}catch{}
   if(!g&&!setup)setup={list:[],edit:false};
   $("setup").hidden=!setup;$("play").hidden=!!setup;$("edit").hidden=$("new").hidden=!!setup;
   if(setup)drawSetup();else drawPlay(g);
-  const old=games().filter(x=>x.id!==cur&&roundsOf(x.id).length);
+  const old=games().filter(x=>x.id!==cur&&(roundsOf(x.id).length||x.id===games()[0].id));
   $("old").hidden=!!setup||!old.length;
   $("games").replaceChildren(...old.map(x=>{const li=el("li",null,"r"),n=roundsOf(x.id).length;
-    li.append(el("span",new Date(x.t).toLocaleDateString([], {month:"short",day:"numeric"})+": "+x.players.map(p=>p.name+" "+sign(total(x,p.id))).join(", ")+" ("+n+(n>1?" rounds)":" round)")),
-      btn("Open",()=>{cur=x.id;clear();draw();scrollTo(0,0)}));return li}));
+    li.append(el("span",new Date(x.t).toLocaleDateString([], {month:"short",day:"numeric"})+": "+shown(x).map(p=>label(x,p)+" "+sign(total(x,p.id))).join(", ")+" ("+n+(n===1?" round)":" rounds)")),
+      btn("Open",()=>{cur=x.id;clear();draft=null;draw();scrollTo(0,0)}));return li}));
 }
 const total=(g,p)=>roundsOf(g.id).reduce((s,r)=>s+pts(p,r),0);
+const drawGo=()=>{$("go").disabled=busy||setup.list.filter(p=>!p.out).length+($("nm").value.trim()?1:0)<2};
 function drawSetup(){
   $("sh").textContent=setup.edit?"Change players":"Who's playing?";
   $("go").textContent=setup.edit?"Save players":"Start playing";
   $("back").hidden=!cur;
-  $("go").disabled=busy||setup.list.filter(p=>!p.out).length<2;
+  drawGo();
   $("names").replaceChildren(...setup.list.map((p,i)=>{const li=el("li",null,"r"),inp=el("input");
     inp.id="n-"+p.id;inp.value=p.name;inp.maxLength=24;inp.setAttribute("aria-label","Name of player "+(i+1));inp.oninput=()=>{p.name=inp.value};
     inp.disabled=!!p.out;
-    li.append(inp,btn(p.out?"Bring back":"Remove",()=>{
+    const b=btn(p.out?"Bring back":"Remove",once(()=>{
       if(p.out)delete p.out;
-      else if(setup.edit&&roundsOf(cur).some(r=>r.c===p.id||r.low.includes(p.id)))p.out=true;
+      else if(setup.edit&&roundsOf(cur).some(r=>scored(r,p.id)||r.in?.includes(p.id)))p.out=true;
       else setup.list.splice(i,1);
-      draw()}));return li}));
+      draw()}));
+    b.setAttribute("aria-label",b.textContent+" "+(p.name||"player "+(i+1)));
+    li.append(inp,b);return li}));
 }
 function drawPlay(g){
-  const rs=roundsOf(g.id),act=g.players.filter(p=>!p.out||(editing&&(call===p.id||low.includes(p.id))));
+  const rs=roundsOf(g.id),fix=data.rounds[editing],act=g.players.filter(p=>!p.out||(fix&&(scored(fix,p.id)||fix.in?.includes(p.id))));
   const r={c:call,low},done=call&&low.length;
   $("rh").textContent=editing?"Fix round "+(rs.findIndex(x=>x.id===editing)+1):"Round "+(rs.length+1);
   const tot=act.map(p=>total(g,p.id)),top=Math.max(...tot);
@@ -136,39 +155,44 @@ function drawPlay(g){
     n.append(sign(tot[i]).replace("+",""));
     const a=btn("Called Kabo",()=>{call=call===p.id?null:p.id;draw()},"c-"+p.id),b=btn("Lowest",()=>{low=low.includes(p.id)?low.filter(x=>x!==p.id):[...low,p.id];draw()},"l-"+p.id);
     a.setAttribute("aria-pressed",call===p.id);b.setAttribute("aria-pressed",low.includes(p.id));b.className="low";
-    a.setAttribute("aria-label",p.name+" called Kabo");b.setAttribute("aria-label",p.name+" was lowest");
-    t.append(a,b);li.append(el("b",p.name),n,t);return li}));
+    a.setAttribute("aria-label",label(g,p)+" called Kabo");b.setAttribute("aria-label",label(g,p)+" was lowest");
+    t.append(a,b);li.append(el("b",label(g,p)),n,t);return li}));
   if(focus)$(focus)?.focus({preventScroll:true});
-  $("hint").textContent=!call?"Tap who called Kabo":!low.length?"Now tap who was lowest":act.map(p=>p.name+" "+sign(pts(p.id,r))).join(", ");
+  $("hint").textContent=!call?"Tap who called Kabo":!low.length?"Now tap who was lowest":act.map(p=>label(g,p)+" "+sign(pts(p.id,r))).join(", ");
   $("save").disabled=!done||busy;$("save").textContent=editing?"Save fix":"Save round";$("cancel").hidden=!editing;
   $("hist").hidden=!rs.length;
-  const all=g.players.map(p=>({p,s:total(g,p.id)})).sort((a,b)=>b.s-a.s);
+  const all=shown(g).map(p=>({p,s:total(g,p.id)})).sort((a,b)=>b.s-a.s);
   $("lb").hidden=!rs.length;
   $("ranks").replaceChildren(...all.map(x=>{const k=all.findIndex(y=>y.s===x.s)+1,li=el("li",null,k===1?"top":"");
-    li.append(el("span",k+".","n"),el("span",x.p.name,"m"),el("span",sign(x.s).replace("+",""),"s"));return li}));
+    li.append(el("span",k+".","n"),el("span",label(g,x.p),"m"),el("span",sign(x.s).replace("+",""),"s"));return li}));
   $("rounds").replaceChildren(...rs.map((x,i)=>{const li=el("li",null,"r"),s=el("span");
-    s.append(el("b",(i+1)+". "),g.players.map(p=>[p,pts(p.id,x)]).filter(([,v])=>v).map(([p,v])=>p.name+" "+sign(v)).join(", "));
-    li.append(s,btn("Fix",()=>{editing=x.id;call=x.c;low=[...x.low];draw();scrollTo(0,0)}));
-    if(i===rs.length-1&&!editing)li.append(btn("Undo",async()=>{if(busy)return;busy=true;const q=put("rounds",x.id,null);draw();await q;busy=false;draw()},"undo"));
+    s.append(el("b",(i+1)+". "),g.players.map(p=>[p,pts(p.id,x)]).filter(([,v])=>v).map(([p,v])=>label(g,p)+" "+sign(v)).join(", "));
+    const named=b=>{b.setAttribute("aria-label",b.textContent+" round "+(i+1));return b};
+    li.append(s,named(btn("Fix",()=>{stash();editing=x.id;call=x.c;low=[...x.low];draw();scrollTo(0,0)})));
+    if(i===rs.length-1&&!editing)li.append(named(btn("Undo",once(async()=>{if(busy)return;busy=true;const q=put("rounds",x.id,null);draw();await q;busy=false;draw()}),"undo")));
     return li}).reverse());
 }
 $("save").onclick=async()=>{if(busy||!call||!low.length)return;busy=true;
   const was={call,low,editing},o=data.rounds[editing],id=editing||uid();
-  const q=put("rounds",id,{id,g:cur,t:o?.t||Date.now(),c:call,low:[...low]});clear();draw();
-  const ok=await q;busy=false;if(!ok&&!call&&!low.length)({call,low,editing}=was);draw()};
-$("cancel").onclick=()=>{clear();draw()};
-$("new").onclick=()=>{clear();setup={edit:false,list:data.games[cur].players.filter(p=>!p.out).map(p=>({id:uid(),name:p.name}))};draw()};
-$("edit").onclick=()=>{clear();setup={edit:true,list:data.games[cur].players.map(p=>({...p}))};draw()};
-$("back").onclick=()=>{setup=null;$("nm").value="";draw()};
+  const q=put("rounds",id,{id,g:cur,t:o?.t||Date.now(),c:call,low:[...low],in:o?o.in:data.games[cur].players.filter(p=>!p.out).map(p=>p.id)});clear();draw();
+  const ok=await q;busy=false;if(!ok)({call,low,editing}=was);else if(was.editing)unstash();draw()};
+$("cancel").onclick=()=>{unstash();draw()};
+$("new").onclick=()=>{stash();setup={edit:false,list:data.games[cur].players.filter(p=>!p.out).map(p=>({id:uid(),name:p.name}))};draw()};
+$("edit").onclick=()=>{stash();setup={edit:true,list:data.games[cur].players.map(p=>({...p}))};draw()};
+$("back").onclick=()=>{setup=null;$("nm").value="";unstash();draw()};
 const add=()=>{const n=$("nm").value.trim();if(n){setup.list.push({id:uid(),name:n});$("nm").value=""}};
+$("nm").oninput=()=>drawGo();
 $("addf").onsubmit=e=>{e.preventDefault();add();draw();$("nm").focus()};
 $("go").onclick=async()=>{if(busy)return;add();const s=setup;
   s.list.forEach((p,i)=>{p.name=p.name.trim()||"Player "+(i+1)});
   if(s.list.filter(p=>!p.out).length<2){draw();return}
   busy=true;const id=s.edit?cur:uid(),q=put("games",id,{id,t:s.edit?data.games[id].t:Date.now(),players:s.list}),prev=cur;
-  cur=id;setup=null;draw();const ok=await q;busy=false;if(!ok){setup=s;cur=prev}draw()};
+  cur=id;setup=null;draw();const ok=await q;busy=false;if(!ok){setup=s;cur=prev}else if(s.edit)unstash();else draft=null;draw()};
 // Another tab saved something: show it, unless names are being typed here.
-addEventListener("storage",e=>{if(e.key!==KEY&&e.key!==null)return;data=read();if(!setup)draw()});
-data=read();draw();
+addEventListener("storage",e=>{if(e.key!==KEY&&e.key!==null)return;data=read();
+  if(editing&&!data.rounds[editing])unstash();
+  else if(!editing&&!setup){draft={call,low};unstash()}
+  if(!setup)draw()});
+data=read();try{cur=localStorage.getItem(KEY+"-open")}catch{}draw();
 }
 </script></body></html>
