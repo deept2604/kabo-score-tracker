@@ -10,7 +10,7 @@ Kabo is also spelled Cabo, and the same family of games goes by Cambio, Pablo, C
 
 ## How to use it
 
-1. Open [deeptalreja.me/kabo-score-tracker](https://deeptalreja.me/kabo-score-tracker/), or download `index.html` and open it in a browser.
+1. Open [kabo.deeptalreja.me](https://kabo.deeptalreja.me), or download `index.html` and open it in a browser.
 2. Add at least two players and press **Start playing**.
 3. After each round, tap **Called Kabo** for the player who called and **Lowest** for whoever had the lowest hand. If players tie, tap all of them.
 4. Check the points shown above the button, then press **Save round**.
