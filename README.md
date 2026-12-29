@@ -13,6 +13,10 @@ A one-page score tracker for the card game Kabo (also called Cabo). After each r
 
 Made a mistake? **Fix** changes any round, and **Undo** removes the last one. You can add or remove players in the middle of a game, and earlier games stay on the page.
 
+## The rules on one card
+
+<img src="rules.png" alt="Kabo rules card: how to start, the three choices on a turn, what 7 to Queen do when drawn and thrown, what each card is worth, and the round score" width="400">
+
 ## Points
 
 | What happened | Points |
