@@ -12,7 +12,7 @@ Kabo is also spelled Cabo, and the same family of games goes by Cambio, Pablo, C
 
 1. Download `index.html` and open it in a browser.
 2. Add at least two players and press **Start playing**.
-3. After each round, tap **Called Kabo** for the player who called and **Lowest** for whoever had the lowest hand.
+3. After each round, tap **Called Kabo** for the player who called and **Lowest** for whoever had the lowest hand. If players tie, tap all of them.
 4. Check the points shown above the button, then press **Save round**.
 
 Made a mistake? **Fix** changes any round, and **Undo** removes the last one. You can add or remove players in the middle of a game, and earlier games stay on the page.
@@ -25,9 +25,9 @@ Made a mistake? **Fix** changes any round, and **Undo** removes the last one. Yo
 
 | What happened | Points |
 |---|---|
-| You called Kabo and had the lowest hand | +2 |
-| You called Kabo and someone else was lowest | −2 |
-| You had the lowest hand but did not call | +1 |
+| You called Kabo and were lowest on your own | +2 |
+| You called Kabo and someone else was lower, or tied with you for lowest | −2 |
+| You did not call and were lowest, tied or not | +1 |
 | Everyone else | 0 |
 
 The highest total leads. If your table plays by other numbers, change the `pts` function in `index.html`. It is the only place the scoring rule lives.
