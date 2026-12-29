@@ -77,7 +77,8 @@ const say=t=>{$("note").textContent=t||""};
 // THE SCORING RULE. This is the only place to change it: p is a player, r.c is who called, r.low is everyone tapped as lowest.
 function pts(p,r){
   const called=r.c===p,lowest=r.low.includes(p);
-  if(called)return lowest?2:-2;
+  // A caller who ties for lowest loses the call: only being lowest alone earns the 2.
+  if(called)return lowest&&r.low.length===1?2:-2;
   return lowest?1:0;
 }
 const games=()=>Object.values(data.games).sort((a,b)=>b.t-a.t);
