@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Kabo score tracker</title>
+<meta name="description" content="A score tracker for the card game Kabo (also called Cabo).">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:light;--felt:#12372a;--felt2:#1f4a3a;--card:#fcf7ec;--ink:#1b2622;--soft:#56645e;--gold:#f4c95d;--red:#bd261e;--win:#1c754a;--line:#ddd6c6}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--felt);color:#fff;font:16px/1.45 Inter,system-ui,sans-serif;overflow-x:clip}
+main{max-width:720px;margin:auto;padding:20px 16px 40px}
+header{display:flex;align-items:center;gap:8px;margin-bottom:14px}
+h1{font-size:34px;line-height:1.05;font-weight:800;color:var(--gold);margin:0;flex:1}
+h2{font-size:20px;margin:28px 0 10px;color:var(--gold)}
+p{margin:8px 0}
+button,input{font:inherit;min-height:44px;border-radius:12px}
+button{cursor:pointer;border:0;padding:8px 14px;font-weight:600;background:var(--felt2);color:#fff;touch-action:manipulation}
+button:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+button.main{background:var(--gold);color:var(--ink);font-weight:800;font-size:18px;min-height:54px;width:100%}
+button:disabled{opacity:.45;cursor:default}
+ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+li{background:var(--card);color:var(--ink);border-radius:16px;padding:12px 14px}
+.p{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 12px;align-items:center}
+.p b{font-size:19px;overflow-wrap:anywhere}
+.lead b::after{content:"leading";font-size:13px;font-weight:600;background:var(--gold);border-radius:8px;padding:2px 8px;margin-left:8px;white-space:nowrap}
+.tot{font-size:32px;line-height:1;font-weight:800;font-variant-numeric:tabular-nums;text-align:right}
+.tot small{font-size:16px;margin-right:8px;padding:3px 8px;border-radius:8px;color:#fff;vertical-align:middle;background:var(--soft)}
+small.up{background:var(--win)!important}small.dn{background:var(--red)!important}
+.t{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.t button{background:#fff;color:var(--ink);border:2px solid var(--line)}
+.t button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}
+.t button.low[aria-pressed=true]{background:var(--win);border-color:var(--win)}
+#bar{position:sticky;bottom:0;background:var(--felt);padding:12px 0 calc(12px + env(safe-area-inset-bottom,0px))}
+#hint,#note{min-height:24px;margin:0 0 8px;text-align:center}
+#note:empty{display:none}#note{background:var(--gold);color:var(--ink);border-radius:12px;padding:10px;margin-bottom:12px}
+.r{display:flex;align-items:center;gap:10px}.r span{flex:1;overflow-wrap:anywhere}
+.r button{background:#ece4d2;color:var(--ink)}
+.row{display:flex;gap:8px;margin-top:10px}.row input{flex:1}
+input{width:100%;border:2px solid var(--line);background:#fff;color:var(--ink);padding:8px 12px}
+.row button{flex:none}
+.rk li{display:flex;align-items:center;gap:12px;padding:10px 14px}
+.rk .n{font-weight:800;min-width:28px;color:var(--soft)}
+.rk .m{flex:1;font-weight:600;overflow-wrap:anywhere}
+.rk .s{font-weight:800;font-size:20px;font-variant-numeric:tabular-nums}
+.rk li.top{background:var(--gold)}.rk li.top .n{color:var(--ink)}
+#lb[hidden]+#rh{margin-top:0}
+</style></head><body><main>
+<header><h1>Kabo scores</h1><button id="edit" hidden>Players</button><button id="new" hidden>New game</button></header>
+<p id="note" role="status"></p>
+<section id="setup" hidden>
+ <h2 id="sh">Who's playing?</h2>
+ <ul id="names"></ul>
+ <form class="row" id="addf"><input id="nm" maxlength="24" autocomplete="off" aria-label="Player name" placeholder="Player name"><button>Add</button></form>
+ <p style="margin-top:16px"><button class="main" id="go">Start playing</button></p>
+ <p><button id="back" style="width:100%">Cancel</button></p>
+ <p style="text-align:center">Scores stay in this browser, on this device.</p>
+</section>
+<section id="play" hidden>
+ <div id="lb"><h2 style="margin-top:0">Leaderboard</h2><ul id="ranks" class="rk"></ul></div>
+ <h2 id="rh"></h2>
+ <ul id="board"></ul>
+ <div id="bar"><p id="hint" aria-live="polite"></p><button class="main" id="save">Save round</button><button id="cancel" style="width:100%;margin-top:8px" hidden>Cancel edit</button></div>
+ <div id="hist"><h2>Rounds so far</h2><ul id="rounds"></ul></div>
+</section>
+<section id="old" hidden><h2>Earlier games</h2><ul id="games"></ul></section>
+</main>
+<script>
+{
+const $=i=>document.getElementById(i),uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const KEY="kabo-v1";
+let data={games:{},rounds:{}},cur=null,call=null,low=[],editing=null,setup=null,busy=false;
+const el=(t,txt,c)=>{const e=document.createElement(t);if(txt!=null)e.textContent=txt;if(c)e.className=c;return e};
+const btn=(txt,f,id)=>{const b=el("button",txt);b.type="button";b.onclick=f;if(id)b.id=id;return b};
+const sign=n=>(n>0?"+":n<0?"−":"")+Math.abs(n);
+const say=t=>{$("note").textContent=t||""};
+// THE SCORING RULE. This is the only place to change it: p is a player, r.c is who called, r.low is everyone tapped as lowest.
+function pts(p,r){
+  const called=r.c===p,lowest=r.low.includes(p);
+  if(called)return lowest?2:-2;
+  return lowest?1:0;
+}
+const games=()=>Object.values(data.games).sort((a,b)=>b.t-a.t);
+const roundsOf=g=>Object.values(data.rounds).filter(r=>r.g===g).sort((a,b)=>a.t-b.t);
+const valid={games:v=>v&&Array.isArray(v.players),rounds:v=>v&&Array.isArray(v.low)};
+function read(){
+  let d;try{d=JSON.parse(localStorage.getItem(KEY))}catch{}
+  const out={};for(const col of["games","rounds"])out[col]=Object.fromEntries(Object.entries(d?.[col]||{}).filter(([,v])=>valid[col](v)));
+  return out;
+}
+// Reads the saved copy first, so a second tab's rounds are kept. Returns false if the browser refused to save.
+async function put(col,id,v){
+  const next=read();
+  if(v)next[col][id]=v;else delete next[col][id];
+  try{localStorage.setItem(KEY,JSON.stringify(next))}
+  catch{say("That didn't save. This browser is full or blocks saved data.");return false}
+  data=next;say("");return true;
+}
+const clear=()=>{call=null;low=[];editing=null};
+const nameOf=(g,id)=>g.players.find(p=>p.id===id)?.name||"?";
+function draw(){
+  const g=data.games[cur]||games()[0];cur=g?.id||null;
+  if(!g&&!setup)setup={list:[],edit:false};
+  $("setup").hidden=!setup;$("play").hidden=!!setup;$("edit").hidden=$("new").hidden=!!setup;
+  if(setup)drawSetup();else drawPlay(g);
+  const old=games().filter(x=>x.id!==cur&&roundsOf(x.id).length);
+  $("old").hidden=!!setup||!old.length;
+  $("games").replaceChildren(...old.map(x=>{const li=el("li",null,"r"),n=roundsOf(x.id).length;
+    li.append(el("span",new Date(x.t).toLocaleDateString([], {month:"short",day:"numeric"})+": "+x.players.map(p=>p.name+" "+sign(total(x,p.id))).join(", ")+" ("+n+(n>1?" rounds)":" round)")),
+      btn("Open",()=>{cur=x.id;clear();draw();scrollTo(0,0)}));return li}));
+}
+const total=(g,p)=>roundsOf(g.id).reduce((s,r)=>s+pts(p,r),0);
+function drawSetup(){
+  $("sh").textContent=setup.edit?"Change players":"Who's playing?";
+  $("go").textContent=setup.edit?"Save players":"Start playing";
+  $("back").hidden=!cur;
+  $("go").disabled=busy||setup.list.filter(p=>!p.out).length<2;
+  $("names").replaceChildren(...setup.list.map((p,i)=>{const li=el("li",null,"r"),inp=el("input");
+    inp.id="n-"+p.id;inp.value=p.name;inp.maxLength=24;inp.setAttribute("aria-label","Name of player "+(i+1));inp.oninput=()=>{p.name=inp.value};
+    inp.disabled=!!p.out;
+    li.append(inp,btn(p.out?"Bring back":"Remove",()=>{
+      if(p.out)delete p.out;
+      else if(setup.edit&&roundsOf(cur).some(r=>r.c===p.id||r.low.includes(p.id)))p.out=true;
+      else setup.list.splice(i,1);
+      draw()}));return li}));
+}
+function drawPlay(g){
+  const rs=roundsOf(g.id),act=g.players.filter(p=>!p.out||(editing&&(call===p.id||low.includes(p.id))));
+  const r={c:call,low},done=call&&low.length;
+  $("rh").textContent=editing?"Fix round "+(rs.findIndex(x=>x.id===editing)+1):"Round "+(rs.length+1);
+  const tot=act.map(p=>total(g,p.id)),top=Math.max(...tot);
+  const focus=document.activeElement?.id;
+  $("board").replaceChildren(...act.map((p,i)=>{
+    const li=el("li",null,"p"+(rs.length&&tot[i]===top&&tot.some(t=>t<top)?" lead":"")),n=el("span",null,"tot"),t=el("div",null,"t");
+    if(done){const x=pts(p.id,r);n.append(el("small",sign(x),x>0?"up":x<0?"dn":""))}
+    n.append(sign(tot[i]).replace("+",""));
+    const a=btn("Called Kabo",()=>{call=call===p.id?null:p.id;draw()},"c-"+p.id),b=btn("Lowest",()=>{low=low.includes(p.id)?low.filter(x=>x!==p.id):[...low,p.id];draw()},"l-"+p.id);
+    a.setAttribute("aria-pressed",call===p.id);b.setAttribute("aria-pressed",low.includes(p.id));b.className="low";
+    a.setAttribute("aria-label",p.name+" called Kabo");b.setAttribute("aria-label",p.name+" was lowest");
+    t.append(a,b);li.append(el("b",p.name),n,t);return li}));
+  if(focus)$(focus)?.focus({preventScroll:true});
+  $("hint").textContent=!call?"Tap who called Kabo":!low.length?"Now tap who was lowest":act.map(p=>p.name+" "+sign(pts(p.id,r))).join(", ");
+  $("save").disabled=!done||busy;$("save").textContent=editing?"Save fix":"Save round";$("cancel").hidden=!editing;
+  $("hist").hidden=!rs.length;
+  const all=g.players.map(p=>({p,s:total(g,p.id)})).sort((a,b)=>b.s-a.s);
+  $("lb").hidden=!rs.length;
+  $("ranks").replaceChildren(...all.map(x=>{const k=all.findIndex(y=>y.s===x.s)+1,li=el("li",null,k===1?"top":"");
+    li.append(el("span",k+".","n"),el("span",x.p.name,"m"),el("span",sign(x.s).replace("+",""),"s"));return li}));
+  $("rounds").replaceChildren(...rs.map((x,i)=>{const li=el("li",null,"r"),s=el("span");
+    s.append(el("b",(i+1)+". "),g.players.map(p=>[p,pts(p.id,x)]).filter(([,v])=>v).map(([p,v])=>p.name+" "+sign(v)).join(", "));
+    li.append(s,btn("Fix",()=>{editing=x.id;call=x.c;low=[...x.low];draw();scrollTo(0,0)}));
+    if(i===rs.length-1&&!editing)li.append(btn("Undo",async()=>{if(busy)return;busy=true;const q=put("rounds",x.id,null);draw();await q;busy=false;draw()},"undo"));
+    return li}).reverse());
+}
+$("save").onclick=async()=>{if(busy||!call||!low.length)return;busy=true;
+  const was={call,low,editing},o=data.rounds[editing],id=editing||uid();
+  const q=put("rounds",id,{id,g:cur,t:o?.t||Date.now(),c:call,low:[...low]});clear();draw();
+  const ok=await q;busy=false;if(!ok&&!call&&!low.length)({call,low,editing}=was);draw()};
+$("cancel").onclick=()=>{clear();draw()};
+$("new").onclick=()=>{clear();setup={edit:false,list:data.games[cur].players.filter(p=>!p.out).map(p=>({id:uid(),name:p.name}))};draw()};
+$("edit").onclick=()=>{clear();setup={edit:true,list:data.games[cur].players.map(p=>({...p}))};draw()};
+$("back").onclick=()=>{setup=null;$("nm").value="";draw()};
+const add=()=>{const n=$("nm").value.trim();if(n){setup.list.push({id:uid(),name:n});$("nm").value=""}};
+$("addf").onsubmit=e=>{e.preventDefault();add();draw();$("nm").focus()};
+$("go").onclick=async()=>{if(busy)return;add();const s=setup;
+  s.list.forEach((p,i)=>{p.name=p.name.trim()||"Player "+(i+1)});
+  if(s.list.filter(p=>!p.out).length<2){draw();return}
+  busy=true;const id=s.edit?cur:uid(),q=put("games",id,{id,t:s.edit?data.games[id].t:Date.now(),players:s.list}),prev=cur;
+  cur=id;setup=null;draw();const ok=await q;busy=false;if(!ok){setup=s;cur=prev}draw()};
+// Another tab saved something: show it, unless names are being typed here.
+addEventListener("storage",e=>{if(e.key!==KEY&&e.key!==null)return;data=read();if(!setup)draw()});
+data=read();draw();
+}
+</script></body></html>
