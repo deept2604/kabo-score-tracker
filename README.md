@@ -10,12 +10,21 @@ Kabo is also spelled Cabo, and the same family of games goes by Cambio, Pablo, C
 
 ## How to use it
 
-1. Download `index.html` and open it in a browser.
+1. Open [kabo.deeptalreja.me](https://kabo.deeptalreja.me), or download `index.html` and open it in a browser.
 2. Add at least two players and press **Start playing**.
 3. After each round, tap **Called Kabo** for the player who called and **Lowest** for whoever had the lowest hand. If players tie, tap all of them.
 4. Check the points shown above the button, then press **Save round**.
 
 Made a mistake? **Fix** changes any round, and **Undo** removes the last one. You can add or remove players in the middle of a game, and earlier games stay on the page.
+
+## Moving to another phone or laptop
+
+Phone about to die? Press **Move to another device**, then scan the QR code with the other phone, or send yourself the link. The other device shows the game and asks before it opens it.
+
+- The link holds the whole game, so there is no account and nothing is uploaded. Anyone with the link can see the names and scores in it.
+- It is a copy from that moment. Rounds saved afterwards need a new link, so make it before the battery runs out.
+- If the other device already has the game, it shows how many rounds each copy has and lets you choose. Nothing is replaced without asking.
+- This works from the web address, not from a downloaded file.
 
 ## The rules on one card
 
@@ -34,6 +43,6 @@ The highest total leads. If your table plays by other numbers, change the `pts` 
 
 ## Where scores are kept
 
-Scores stay in the browser you use, on that device. There is no account and no shared copy, so a second phone will not see them, and clearing the browser's data erases them.
+Scores stay in the browser you use, on that device. There is no account and no shared copy, so a second phone will not see them unless you move the game to it, and clearing the browser's data erases them.
 
 It is one HTML file with no build step. The only thing it loads from the internet is a font, and it works without it.
